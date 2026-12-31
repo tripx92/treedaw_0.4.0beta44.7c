@@ -228,21 +228,7 @@ fun ArrangeView(ui: UiState) {
                     Btn("✂", false, Modifier.width(20.dp).height(20.dp), Pal.blue) { vt.splitAtBeat(ui.snap[0], ui.bpm) }
                     Btn("⛶", vt.windowOpen, Modifier.width(20.dp).height(20.dp), Pal.green) { vt.windowOpen = !vt.windowOpen }
                 }
-                Row(Modifier.weight(1f).fillMaxHeight().horizontalScroll(hs).padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for (vc in vt.clips) {
-                        Row(
-                            Modifier.width((vc.lenBeats * a.zoom).coerceAtLeast(48f).dp).fillMaxHeight().clip(RoundedCornerShape(4.dp))
-                                .background(if (vt.selectedClipId == vc.id) Pal.orange.copy(alpha = 0.85f) else Color(0xFF2D3748))
-                                .pointerInput(vc.id) { detectTapGestures(onTap = { vt.selectedClipId = vc.id; vt.windowOpen = true }, onDoubleTap = { vt.selectedClipId = vc.id; vt.fullscreen = true }) }
-                                .pointerInput(vc.id, a.zoom) { detectDragGestures { ch, drag -> ch.consume(); val i = vt.clips.indexOfFirst { it.id == vc.id }; if (i >= 0) vt.clips[i] = vt.clips[i].copy(startBeat = (vt.clips[i].startBeat + drag.x / a.zoom).coerceAtLeast(0f)) } }
-                                .padding(horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("${vc.name} (${"%.1f".format(vc.startBeat)}b)", color = Color.White, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            Text("✕", color = Color.White, fontSize = 9.sp, modifier = Modifier.clickable { vt.removeClip(vc.id) }.padding(start = 3.dp))
-                        }
-                    }
-                }
+                VideoClipLane(ui, vt, a.zoom, hs, Modifier.weight(1f).fillMaxHeight())
             }
         }
         val headersBlock: @Composable () -> Unit = {

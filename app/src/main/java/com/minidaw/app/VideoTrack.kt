@@ -42,7 +42,8 @@ data class VideoClipItem(
     val startBeat: Float,
     val lenBeats: Float,
     val offsetSec: Float = 0f,
-    val muted: Boolean = false
+    val muted: Boolean = false,
+    val srcSec: Float = 0f          // длительность источника (0 = неизвестна): предел правой подрезки
 )
 
 class VideoTrackController {
@@ -53,9 +54,12 @@ class VideoTrackController {
     var winX by mutableFloatStateOf(780f)
     var winY by mutableFloatStateOf(90f)
     var selectedClipId by mutableStateOf<Long?>(null)
+    var interacting by mutableStateOf(false)     // идёт перетаскивание / подрезка клипа: окно видео не декодирует кадры (дебаунс)
+    var syncFree by mutableStateOf(false)        // Sync: Arr (привязка к транспорту) / Free (свободный просмотр)
+    var freeSec by mutableFloatStateOf(0f)       // позиция в режиме Free (секунды источника)
 
-    fun addClip(name: String, sourcePath: String, startBeat: Float = 0f, lenBeats: Float = 16f) {
-        val clip = VideoClipItem(name = name, sourcePath = sourcePath, startBeat = startBeat.coerceAtLeast(0f), lenBeats = lenBeats.coerceAtLeast(0.25f))
+    fun addClip(name: String, sourcePath: String, startBeat: Float = 0f, lenBeats: Float = 16f, srcSec: Float = 0f) {
+        val clip = VideoClipItem(name = name, sourcePath = sourcePath, startBeat = startBeat.coerceAtLeast(0f), lenBeats = lenBeats.coerceAtLeast(0.25f), srcSec = srcSec)
         clips.add(clip); selectedClipId = clip.id; windowOpen = true
         if (videoFrameDecoder != null) ensureDesktopFrameCache(sourcePath)
     }
@@ -94,7 +98,7 @@ fun UiState.loadVideoFile(entryName: String, docIdOrUri: Any?, targetTrack: Trac
         val durSec = withContext(Dispatchers.IO) { probeVideoDurationSec(ctx, uri, resolvedPath) }
         val curBpm = bpm.coerceAtLeast(20f)
         val lenBeats = if (durSec > 0.05) (durSec * curBpm / 60.0).toFloat().coerceAtLeast(0.25f) else 16f
-        videoTrack.addClip(name = entryName, sourcePath = resolvedPath, startBeat = startBeat, lenBeats = lenBeats)
+        videoTrack.addClip(name = entryName, sourcePath = resolvedPath, startBeat = startBeat, lenBeats = lenBeats, srcSec = durSec.coerceAtLeast(0.0).toFloat())
         tab = 1
         if (uri == null) { message = L("Видео добавлено: $entryName", "Video added: $entryName"); return@launch }
         val audioDur = withContext(Dispatchers.IO) { AudioDecoder.probeSeconds(ctx, uri) }
@@ -192,7 +196,18 @@ private fun ensureDesktopFrameCache(sourcePath: String) {
     }, "TreeDAW-VideoCache").apply { isDaemon = true }.start()
 }
 
-suspend fun extractVideoFrameBitmap(sourcePath: String, timeSec: Double): ImageBitmap? = withContext(Dispatchers.IO) {
+private val frameLru = object : java.util.LinkedHashMap<String, ImageBitmap>(64, 0.75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, ImageBitmap>?) = size > 48 }
+
+/** Кадр с LRU-кэшем декодированных битмапов (ключ: файл + номер кадра 24 fps); чтение файлов и декодирование - строго на Dispatchers.IO. */
+suspend fun extractVideoFrameBitmap(sourcePath: String, timeSec: Double): ImageBitmap? {
+    val key = sourcePath + "#" + (timeSec * 24.0).toInt()
+    synchronized(frameLru) { frameLru[key] }?.let { return it }
+    val bmp = extractVideoFrameUncached(sourcePath, timeSec)
+    if (bmp != null) synchronized(frameLru) { frameLru[key] = bmp }
+    return bmp
+}
+
+private suspend fun extractVideoFrameUncached(sourcePath: String, timeSec: Double): ImageBitmap? = withContext(Dispatchers.IO) {
     if (sourcePath.isBlank() || !File(sourcePath).exists()) return@withContext null
     val dec = videoFrameDecoder
     if (dec == null) {

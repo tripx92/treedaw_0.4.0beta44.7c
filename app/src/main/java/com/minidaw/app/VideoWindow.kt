@@ -13,6 +13,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,12 +43,17 @@ fun VideoWindowOverlay(ui: UiState) {
         var lastBucket = -1
         while (true) {
             val bNow = ui.phBeat
-            val cur = vt.activeClipAt(bNow) ?: vt.clips.firstOrNull { !it.muted && it.id == vt.selectedClipId } ?: vt.clips.firstOrNull { !it.muted }
-            if (cur == null) {
+            val free = vt.syncFree
+            val cur = if (free) (vt.clips.firstOrNull { !it.muted && it.id == vt.selectedClipId } ?: vt.clips.firstOrNull { !it.muted })
+                      else (vt.activeClipAt(bNow) ?: vt.clips.firstOrNull { !it.muted && it.id == vt.selectedClipId } ?: vt.clips.firstOrNull { !it.muted })
+            if (vt.interacting && frame != null) {
+                // дебаунс: пока клип тянут / подрезают, кадры не декодируем (нет фриза UI)
+            } else if (cur == null) {
                 if (frame != null) frame = null
                 lastPath = ""; lastBucket = -1
             } else {
-                val sec = if (bNow >= cur.startBeat && bNow < cur.startBeat + cur.lenBeats) {
+                val sec = if (free) vt.freeSec
+                else if (bNow >= cur.startBeat && bNow < cur.startBeat + cur.lenBeats) {
                     ((bNow - cur.startBeat) * 60f / ui.bpm.coerceAtLeast(1f)) + cur.offsetSec
                 } else cur.offsetSec
                 val bucket = (sec * 24f).roundToInt()
@@ -88,13 +94,33 @@ fun VideoWindowOverlay(ui: UiState) {
                 Text("🎬 VIDEO", color = Pal.orange, fontWeight = FontWeight.Bold, fontSize = 10.sp)
                 Text(displayClip?.name ?: L("Нет активного клипа", "No active clip"), color = Pal.text, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Text("${String.format(java.util.Locale.US, "%.1f", relSec)}s", color = Pal.dim, fontSize = 9.sp)
+                Btn(if (vt.syncFree) "Free" else "Arr", vt.syncFree, Modifier.width(34.dp).height(20.dp), Pal.green) { vt.syncFree = !vt.syncFree; if (vt.syncFree) vt.freeSec = relSec }
                 Btn("⛶", false, Modifier.width(24.dp).height(20.dp), Pal.blue) { vt.fullscreen = true }
                 Btn("✕", false, Modifier.width(24.dp).height(20.dp), Pal.red) { vt.windowOpen = false }
             }
             Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black).pointerInput(Unit) { detectTapGestures(onDoubleTap = { vt.fullscreen = true }) }, contentAlignment = Alignment.Center) {
                 VideoFrameContent(frame, displayClip, Modifier.fillMaxSize())
             }
+            VideoScrubBar(vt, displayClip, relSec)
         }
+    }
+}
+
+/** Полоса перемотки: в Arr показывает позицию по транспорту, перетаскивание переводит окно в Free (свободный скраббинг). */
+@Composable
+private fun VideoScrubBar(vt: VideoTrackController, clip: VideoClipItem?, relSec: Float) {
+    val total = (if (clip == null) 0f else if (clip.srcSec > 0.05f) clip.srcSec else clip.offsetSec + clip.lenBeats * 0.5f).coerceAtLeast(1f)
+    val pos = (if (vt.syncFree) vt.freeSec else relSec).coerceIn(0f, total)
+    var w by remember { mutableFloatStateOf(1f) }
+    fun setFrom(x: Float) { vt.syncFree = true; vt.freeSec = (x / w).coerceIn(0f, 1f) * total }
+    Box(
+        Modifier.fillMaxWidth().height(14.dp).background(Color(0xFF1E222A))
+            .onSizeChanged { w = it.width.toFloat().coerceAtLeast(1f) }
+            .pointerInput(clip?.id, total) { detectTapGestures(onPress = { setFrom(it.x) }) }
+            .pointerInput(clip?.id, total) { detectDragGestures(onDragStart = { setFrom(it.x); vt.interacting = false }) { ch, _ -> ch.consume(); setFrom(ch.position.x) } }
+    ) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(pos / total).background(Pal.orange.copy(alpha = 0.55f)))
+        Box(Modifier.offset { IntOffset(((pos / total) * w).roundToInt() - 1, 0) }.width(2.dp).fillMaxHeight().background(Color.White))
     }
 }
 
