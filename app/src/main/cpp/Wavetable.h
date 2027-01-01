@@ -13,6 +13,7 @@
 #include "Genome.h"
 #include "DrumSynth.h"
 #include "VortexSynth.h"
+#include "GravSynth.h"
 
 namespace mdaw {
 
@@ -569,6 +570,7 @@ inline Instrument* makeInstrument(int type) {
         case 10: return new DrumSynth();
         case 11: return new VortexSynth();
         case 12: return new SuperSlicerInst();
+        case 13: return new GravSynth();
         default: return nullptr;
     }
 }
