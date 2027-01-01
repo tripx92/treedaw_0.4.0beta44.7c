@@ -11,12 +11,13 @@
 //  - Resonance: обратная связь плеча (резонатор Фабри-Перо), тон - однополюсный ФНЧ в петле, ограничение softClip.
 //  - Причинность: скорость плеча |d(delay)/dt| ограничена 0.95 (коэффициент Доплера f_out/f_in = 1 - d(delay)/dt > 0).
 // Режимы: LFO (событие Inspiral -> Merger -> Ringdown повторяется), Triggered (детектор перепадов входа запускает событие).
-// ext: 0 Mass Ratio q (0 = по умолчанию 0.8), 1 Edge-on (0 face-on .. 1 edge-on); телеметрия (чтение): 8 стадия (0 idle, 1 inspiral, 2 merger, 3 ringdown), 9 progress 0..1,
+// ext: 16 Preset (запись: номер 0..49 загружает пресет GF_PRESETS; чтение: текущий или -1), 0 Mass Ratio q (0 = по умолчанию 0.8), 1 Edge-on (0 face-on .. 1 edge-on); телеметрия (чтение): 8 стадия (0 idle, 1 inspiral, 2 merger, 3 ringdown), 9 progress 0..1,
 //      10 f/f_ring, 11 h+, 12 hx, 13 f_gw Гц.
 #pragma once
 #include <atomic>
 #include <cstring>
 #include "Effects.h"
+#include "GravPresets.h"
 #include "GravSynth.h"
 
 namespace mdaw {
@@ -49,7 +50,16 @@ struct FxGrav : Effect {
         w = 0; lpY[0] = lpY[1] = 0.f; dPrevL = dPrevR = dNextL = dNextR = D0_S * SR; active = false; tev = 0; phi = 0; gap = 0; hp = hx = 0.f; envF = envS = 0.f; hold = 0;
         for (auto& t : tele) t.store(0.f);
     }
+    int presetIdx = -1;
+    /** Пресет GravFX (0..GF_COUNT-1) из GravPresets.h: p[0..7], q, наклон. */
+    bool loadPreset(int idx) {
+        const GfPreset* q = gfPreset(idx); if (!q) return false;
+        for (int i = 0; i < 8; i++) p[i] = q->p[i];
+        x[0] = q->q; x[1] = q->edge; presetIdx = idx; return true;
+    }
+    void setExt(int i, float val) override { if (i == 16) loadPreset((int)val); else Effect::setExt(i, val); }
     float getExt(int i) const override {
+        if (i == 16) return (float)presetIdx;
         if (i >= T_STAGE && i <= T_FREQ) return tele[i - T_STAGE].load(std::memory_order_relaxed);
         return Effect::getExt(i);
     }

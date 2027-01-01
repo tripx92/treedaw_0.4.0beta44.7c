@@ -22,14 +22,15 @@
 #pragma once
 #include <cstring>
 #include "Instruments.h"
+#include "GravPresets.h"
 
 namespace mdaw {
 
 // p[0..15]: 0 Chirp Mass (массовое отношение: 1 = равные массы eta = 1/4, 0 = q = 0.02), 1 Kerr Spin (спин остатка a* 0..0.998), 2 Ringdown (растяжение tau),
 //           3 Space/Drone, 4 Merger Sub, 5 Horizon Drive, 6 QNM Filter, 7 QNM Bell, 8 Attack, 9 Decay, 10 Sustain, 11 Release, 12 Output Gain,
 //           13 Bank, 14 Preset (хранятся; выбираются из UI), 15 Inspiral Time (0.15..8 с от f_low до ISCO)
-// ext (OP_INST_SET b = 16 + id): 0 Anchor (0 Ring / 1 Start), 1 Vel Amt; телеметрия (только чтение): 8..14
-enum GsExt { GSX_ANCHOR = 0, GSX_VELAMT, GSX_N, GSX_T_STAGE = 8, GSX_T_PROG, GSX_T_FREQ, GSX_T_HP, GSX_T_HX, GSX_T_SEP, GSX_T_AMP, GSX_T_END };
+// ext (OP_INST_SET b = 16 + id): 0 Anchor (0 Ring / 1 Start), 1 Vel Amt, 2 Preset (запись: банк*128+номер загружает пресет; чтение: текущий код или -1); телеметрия (только чтение): 8..14
+enum GsExt { GSX_ANCHOR = 0, GSX_VELAMT, GSX_PRESET, GSX_N, GSX_T_STAGE = 8, GSX_T_PROG, GSX_T_FREQ, GSX_T_HP, GSX_T_HX, GSX_T_SEP, GSX_T_AMP, GSX_T_END };
 enum GsStage { GS_INSPIRAL = 0, GS_MERGER = 1, GS_RINGDOWN = 2 };
 
 class GravSynth : public Instrument {
@@ -156,10 +157,19 @@ public:
         type = 13;
         const float d[16] = {0.5f, 0.6f, 0.5f, 0.f, 0.4f, 0.25f, 0.f, 0.15f, 0.f, 0.6f, 1.f, 0.35f, 0.7f, 0.f, 0.f, 0.5f};
         for (int i = 0; i < 16; i++) p[i] = d[i];
-        ext[GSX_ANCHOR] = 0.f; ext[GSX_VELAMT] = 0.6f;
+        ext[GSX_ANCHOR] = 0.f; ext[GSX_VELAMT] = 0.6f; ext[GSX_PRESET] = -1.f;
         chL.assign(4096, 0.f); chR.assign(4096, 0.f);
     }
-    void setExt(int id, float val) override { if (id >= 0 && id < GSX_N) ext[id] = val; }
+    /** Загрузка пресета: код = банк * 128 + номер (GravPresets.h). Меняет p[0..15] и якорь; модуляция m[] не трогается. */
+    bool loadPreset(int code) {
+        const GsPreset* q = gsPreset(code >> 7, code & 127); if (!q) return false;
+        for (int i = 0; i < 16; i++) p[i] = q->p[i];
+        ext[GSX_ANCHOR] = (float)q->anchor; ext[GSX_PRESET] = (float)code; return true;
+    }
+    void setExt(int id, float val) override {
+        if (id == GSX_PRESET) { loadPreset((int)val); return; }
+        if (id >= 0 && id < GSX_N) ext[id] = val;
+    }
     float getExt(int id) const override { if (id >= 0 && id < GSX_N) return ext[id]; return (id >= GSX_T_STAGE && id < GSX_T_END) ? tele[id] : 0.f; }
     void noteOn(int note, float vel) override {
         int k = -1; for (int i = 0; i < NV; i++) if (!vs[i].on) { k = i; break; }
