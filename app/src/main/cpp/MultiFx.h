@@ -8,6 +8,7 @@
 #include "ProEq.h"
 #include "MbRack.h"
 #include "Looplet.h"
+#include "GravFx.h"
 
 namespace mdaw {
 
@@ -367,6 +368,7 @@ inline Effect* makeEffect(int type) {
         case 25: e = new FxMbRack(); break;
         case 26: e = new FxS4br(); break;
         case 27: e = new FxProEq(); break;
+        case 28: e = new FxGrav(); break;
         default: return nullptr;
     }
     e->type = type;

@@ -35,7 +35,7 @@ static std::vector<float> noise(int n, float amp = 0.3f, uint32_t seed = 5) { Rn
 int main() {
     // ------------------------------------------------------------------ фабрика
     for (int t = 19; t <= 21; t++) { Effect* e = makeEffect(t); CK(e && e->type == t, "factory type"); delete e; }
-    CK(FX_COUNT == 28, "FX_COUNT");
+    CK(FX_COUNT == 29, "FX_COUNT");
     CK(makeEffect(FX_COUNT) == nullptr, "unknown type");
 
     // ------------------------------------------------------------------ Phase Disperser

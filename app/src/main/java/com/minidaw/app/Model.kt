@@ -57,7 +57,7 @@ object Names {
     val release = listOf("None", "Stop", "Return", "Next", "Previous")
     val warp = listOf("Off", "Re-Pitch", "Beats", "Tones", "Texture", "Complex", "Complex Pro")
     val inst = listOf("Analog Poly", "Hybrid", "Wave Morph", "FM Four", "Drum Kit", "Sampler", "Pluck", "Wavetable", "Pure Sub", "Genome", "Drum Synth", "Vortex 4", "Slicer", "GravSynth")
-    val fx = listOf("Filter", "Compressor", "EQ", "Saturator", "Bitcrush", "Chorus", "Phaser", "Flanger", "Delay", "Reverb", "Tremolo/Pan", "Gate", "Pump", "Utility", "Stutter", "Ring Mod", "Limiter", "OTT", "Multi-FX / OTT", "Phase Disperser", "Morph Rack", "Beat Repeat", "Vocal Strip", "EQ Eight", "Looplet", "MB / M-S Rack", "S4BR", "Studio EQ")
+    val fx = listOf("Filter", "Compressor", "EQ", "Saturator", "Bitcrush", "Chorus", "Phaser", "Flanger", "Delay", "Reverb", "Tremolo/Pan", "Gate", "Pump", "Utility", "Stutter", "Ring Mod", "Limiter", "OTT", "Multi-FX / OTT", "Phase Disperser", "Morph Rack", "Beat Repeat", "Vocal Strip", "EQ Eight", "Looplet", "MB / M-S Rack", "S4BR", "Studio EQ", "GravFX")
     val modType = listOf("Off", "LFO", "Steps", "Env Follow", "Macro", "Velocity", "Clip Pos")
     val lfoShape = listOf("Sine", "Tri", "Saw", "Square", "S&H", "Smooth")
     val modTarget = listOf("Off", "Volume", "Pan", "Send A", "Send B", "Strip Cut", "FX Param", "Inst Param")
@@ -88,7 +88,8 @@ object Names {
         listOf("Depth", "Time", "In", "Out", "Upward", "Downward", "Low gain", "High gain"), listOf("Mix"),
         listOf("Amount", "Freq", "Pinch", "Spread", "Mix"), listOf("Morph", "Mix", "Output"),
         listOf("Interval", "Offset", "Grid", "Variation", "Chance", "Gate", "Pitch", "Pitch Decay"), listOf("Output", "Mix"),
-        emptyList(), listOf("Feedback", "Input", "Mix"), emptyList())
+        emptyList(), listOf("Feedback", "Input", "Mix"), emptyList(),
+        listOf("Mode (LFO/Trig)", "Mass", "Chirp Time", "Strain Depth", "Polarization", "Resonance", "Threshold", "Mix"))
 }
 
 /** Зеркало клипа (данные читаются из движка). Имя хранится только в UI. */

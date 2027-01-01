@@ -41,7 +41,7 @@ static bool clean(const std::vector<float>& v) {
 }
 
 int main() {
-    CK(FX_COUNT == 28, "FX_COUNT");
+    CK(FX_COUNT == 29, "FX_COUNT");
     // ---------------- 1. все типы, крутизны и стерео-режимы: шум, импульс, тишина
     {
         bool ok = true; unsigned rng = 1;
