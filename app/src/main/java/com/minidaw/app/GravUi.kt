@@ -326,6 +326,12 @@ internal fun GravSynthPanel(ui: UiState, t: TrackUi, bindCol: androidx.compose.u
             Chooser(GravPresetNames.synth[bank], curIdx, { load(bank, it) }, Modifier.weight(1f))
             Btn("\u25B6", false, Modifier.width(24.dp).height(22.dp)) { stepPreset(1) }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+            val anchor = t.wtX.getOrElse(Gs.EXT_ANCHOR) { 0f } >= 0.5f
+            Text(L("Якорь ноты:", "Note anchor:"), fontSize = 10.sp, color = Pal.dim)
+            Btn("Ring (f220 = note)", !anchor, Modifier.width(112.dp).height(22.dp)) { ui.setExt(t, Gs.EXT_ANCHOR, 0f) }
+            Btn("Start (f_low = note)", anchor, Modifier.width(120.dp).height(22.dp)) { ui.setExt(t, Gs.EXT_ANCHOR, 1f) }
+        }
         Box(Modifier.fillMaxWidth().height(22.dp).background(Pal.field, RoundedCornerShape(3.dp)).border(1.dp, Pal.line, RoundedCornerShape(3.dp)).padding(horizontal = 6.dp), contentAlignment = Alignment.CenterStart) {
             if (query.isEmpty()) Text(L("Поиск по 370 пресетам…", "Search 370 presets…"), fontSize = 10.sp, color = Pal.dim)
             BasicTextField(query, { query = it }, singleLine = true, textStyle = TextStyle(color = Pal.text, fontSize = 11.sp), cursorBrush = SolidColor(Pal.orange), modifier = Modifier.fillMaxWidth())
@@ -385,6 +391,12 @@ internal fun GravFxPanel(ui: UiState, t: TrackUi, slot: Int) {
             Btn("\u25C0", false, Modifier.width(24.dp).height(22.dp)) { ui.loadGravFxPreset(t, slot, if (preset <= 0) GravPresetNames.fx.size - 1 else preset - 1) }
             Chooser(GravPresetNames.fx, preset, { ui.loadGravFxPreset(t, slot, it) }, Modifier.weight(1f))
             Btn("\u25B6", false, Modifier.width(24.dp).height(22.dp)) { ui.loadGravFxPreset(t, slot, (preset + 1) % GravPresetNames.fx.size) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            val q = t.cfg[fxExtIdx(slot, 0)]; val edge = t.cfg[fxExtIdx(slot, 1)]
+            val qShow = if (q > 0.001f) q else 0.8f
+            Knob("Mass Ratio", qShow, String.format(java.util.Locale.US, "q %.2f", qShow), Pal.yellow, { x: Float -> ui.setFxExt(t, slot, 0, x.coerceIn(0.02f, 1f)) }, knob = 40.dp)
+            Knob("Incl.", edge, if (edge < 0.05f) "face-on" else if (edge > 0.95f) "edge-on" else String.format(java.util.Locale.US, "%.0f\u00B0", acos(1f - edge) * 57.29578f), Pal.yellow, { x: Float -> ui.setFxExt(t, slot, 1, x) }, knob = 40.dp)
         }
         Box(Modifier.fillMaxWidth().height(118.dp).clip(RoundedCornerShape(3.dp)).border(1.dp, Pal.line, RoundedCornerShape(3.dp))) {
             Canvas(Modifier.fillMaxSize()) { frameNs; drawInterferometer(buf, hist, hist2, pol) }
