@@ -140,5 +140,15 @@ def main():
     for n, d in FXB: L.append('  {"%s", {%s}, %.3ff, %.3ff},' % (n, ', '.join('%.5ff' % x for x in d['p']), d['q'], d['edge']))
     L.append('};'); L.append('inline const GfPreset* gfPreset(int idx) { return idx < 0 || idx >= GF_COUNT ? nullptr : &GF_PRESETS[idx]; }')
     L.append('}  // namespace mdaw'); open(out, 'w', encoding='utf-8').write('\n'.join(L) + '\n')
+    kt = os.path.join(root, 'app', 'src', 'main', 'java', 'com', 'minidaw', 'app', 'GravPresetNames.kt')
+    K = ['package com.minidaw.app', '', '/** АВТОГЕНЕРАЦИЯ (desktop/gen_gravpresets.py): имена банков и пресетов GravSynth / GravFX для UI. Порядок совпадает с GravPresets.h. */', 'object GravPresetNames {',
+         '    val banks: List<String> = listOf(' + ', '.join('"%s"' % b[0] for b in BANKS) + ')']
+    K.append('    val synth: List<List<String>> = listOf(')
+    for bn, lst in BANKS: K.append('        listOf(' + ', '.join('"%s"' % n for n, _ in lst) + '),')
+    K.append('    )'); K.append('    val roots: List<List<Int>> = listOf(')
+    for bn, lst in BANKS: K.append('        listOf(' + ', '.join(str(d['root']) for _, d in lst) + '),')
+    K.append('    )'); K.append('    const val FX_BANK = "GravFX Processors"')
+    K.append('    val fx: List<String> = listOf(' + ', '.join('"%s"' % n for n, _ in FXB) + ')'); K.append('}')
+    open(kt, 'w', encoding='utf-8').write('\n'.join(K) + '\n')
     print('synth', sum(counts), counts, 'fx', len(FXB), 'total', sum(counts) + len(FXB))
 main()

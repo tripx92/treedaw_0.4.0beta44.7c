@@ -298,6 +298,7 @@ internal fun fxText(type: Int, i: Int, v: Float): String {
     if (type == 1 && i == 1) return String.format(us, "%.1f:1", 1f + v * v * 19f)
     if (type == PRO_EQ_TYPE && i == 0) return String.format(us, "%+.1f dB", (v - 0.5f) * 48f)
     if (type == 8 && i == 0) return DELAY_DIVS[min(6, (v * 7f).toInt())]
+    if (type == 28) gravFxText(i, v)?.let { return it }
     stageFxText(type, i, v)?.let { return it }
     val m = pmap(type, i)
     if (m != null) { val x = pmapVal(m, v); return if (m.unit == "Hz" && x >= 1000f) String.format(us, "%.2fk", x / 1000f) else String.format(us, "%.${m.dec}f", x) + (if (m.unit == "Hz") "" else " ${m.unit}") }
@@ -604,6 +605,7 @@ private fun FxExpandedDialog(ui: UiState, t: TrackUi, slot: Int, onClose: () -> 
             25 -> MbRackPanel(ui, t, slot)
             26 -> S4brPanel(ui, t, slot, p, null, expanded = true)
             PRO_EQ_TYPE -> EqProPanel(ui, t, slot)
+            28 -> GravFxPanel(ui, t, slot)
             else -> FxRichDisplay(ui, t, slot, type, p)
         }
         val cMode = if (type == 1) t.cfg[fxExtIdx(slot, 6)].toInt().coerceIn(0, 2) else 0
@@ -678,7 +680,7 @@ private fun FxCard(
         if (type == 25) MbRackPanel(ui, t, slot)
         if (type == 26) { S4brPanel(ui, t, slot, p, bindCol, expanded = false); return@DeviceCard }
         if (type == PRO_EQ_TYPE) ProEqMini(ui, t, slot)
-        FxRichDisplay(ui, t, slot, type, p)
+        if (type == 28) GravFxPanel(ui, t, slot) else FxRichDisplay(ui, t, slot, type, p)
         val cModeCard = if (type == 1) t.cfg[fxExtIdx(slot, 6)].toInt().coerceIn(0, 2) else 0
         val names = if (type == PRO_EQ_TYPE) emptyList() else Names.fxParams.getOrNull(type) ?: emptyList()
         if (names.isNotEmpty()) {
@@ -1356,13 +1358,14 @@ private fun InstCard(ui: UiState, t: TrackUi) {
             WavetableFull(ui, t) { full = false }
         }
     }
-    LaunchedEffect(t.id, t.instType) { if (t.instType == 8 || t.instType == 9 || t.instType == 11) ui.refreshExt(t) }
+    LaunchedEffect(t.id, t.instType) { if (t.instType == 8 || t.instType == 9 || t.instType == 11 || t.instType == 13) ui.refreshExt(t) }
     val cols = max(4, (names.size + 1) / 2)
     val cardW = when (t.instType) {
         5 -> 468.dp
         7 -> 492.dp
         9 -> 446.dp
         11 -> 512.dp
+        13 -> 560.dp
         12 -> 500.dp
         else -> max(292, cols * 56 + 26).dp
     }
@@ -1376,6 +1379,7 @@ private fun InstCard(ui: UiState, t: TrackUi) {
             9 -> GenomePanel(ui, t, bindCol)
             11 -> VortexPanel(ui, t, bindCol)
             12 -> SlicerPanel(ui, t, bindCol)
+            13 -> GravSynthPanel(ui, t, bindCol)
             else -> RichInstPanel(ui, t, bindCol)
         }
     }

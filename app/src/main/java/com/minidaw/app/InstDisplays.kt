@@ -22,6 +22,7 @@ import kotlin.math.*
 
 internal fun instParamText(type: Int, i: Int, v: Float): String {
     val us = java.util.Locale.US
+    if (type == 13) gravInstText(i, v)?.let { return it }
     val names = Names.instParams.getOrNull(type) ?: return String.format(us, "%.0f %%", v * 100f)
     val nm = names.getOrNull(i) ?: ""
     return when {
@@ -48,7 +49,7 @@ internal fun RichInstPanel(ui: UiState, t: TrackUi, bindCol: Color?) {
     val names = Names.instParams.getOrNull(type) ?: emptyList()
     val dispBg = if (Pal.live) Color(0xFF2B2E33) else Color(0xFF0A0D12)
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Box(
+        if (type != 13) Box(
             Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(3.dp)).background(dispBg).border(1.dp, Pal.line, RoundedCornerShape(3.dp))
                 .pointerInput(t.id, type) {
                     detectDragGestures { ch, _ ->

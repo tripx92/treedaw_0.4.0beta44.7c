@@ -1,5 +1,6 @@
 // GravSynth (type 13): физика чирпа (C1 на слиянии), частоты QNM, амплитуда ~ f^(2/3), Sub-thump, Space/Drone, границы уровня, интеграция в движок.
 #include "Engine.h"
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -125,5 +126,28 @@ int main() {
       render(g, L, R, (int)(0.3f * tm * SR)); const float s1 = g.getExt(GSX_T_STAGE), f1 = g.getExt(GSX_T_FREQ);
       render(g, L, R, (int)(0.7f * tm * SR) + (int)(0.5f * SR)); const float s3 = g.getExt(GSX_T_STAGE);
       printf("stages %.0f -> %.0f, f/fp early %.2f\n", s1, s3, f1); CK(s1 == (float)GS_INSPIRAL && s3 == (float)GS_RINGDOWN && f1 < 0.7f && g.getExt(GSX_T_SEP) > 1.f, "telemetry reports stage and frequency"); }
+    // Lock-free телеметрия: кольцо кадров (фаза, f, A, стадия, r/m): голова растёт, фаза согласована с f, частота монотонна в инспирале, amp-телеметрия жива
+    {
+        GravSynth g; g.p[0] = 0.8f; g.p[1] = 0.5f; g.p[2] = 0.3f; g.p[3] = 0.f; g.p[4] = 0.f; g.p[5] = 0.f; g.p[6] = 0.f; g.p[7] = 0.f; g.p[8] = 0.f; g.p[10] = 1.f; g.p[12] = 0.7f; g.p[15] = 0.45f;
+        g.noteOn(48, 1.f); std::vector<float> L(64, 0.f), R(64, 0.f); float head0 = g.getExt(GSX_T_HEAD); int blocks = 0; std::vector<std::array<float, 5>> fr; uint32_t lastH = 0; bool first = true;
+        for (int b = 0; b < 48000 / 64 * 2 / 1; b++) {
+            std::fill(L.begin(), L.end(), 0.f); std::fill(R.begin(), R.end(), 0.f); g.render(L.data(), R.data(), 64, 120.0); blocks++;
+            const uint32_t H = (uint32_t)g.getExt(GSX_T_HEAD);
+            if (first) { lastH = H; first = false; }
+            while (lastH != H) { std::array<float, 5> a; for (int k = 0; k < 5; k++) a[k] = g.getExt(GSX_RING0 + (int)(lastH % GSX_RING_N) * GSX_RING_F + k); fr.push_back(a); lastH = (lastH + 1) % (GSX_RING_N * 10000); }
+        }
+        const float dt = g.getExt(GSX_T_DT); printf("telemetry frames %zu, dt %.4f s, head0 %.0f, f_ring %.1f Hz\n", fr.size(), dt, head0, g.getExt(GSX_T_FRING));
+        CK(fr.size() > 150 && fr.size() < 200, "ring frame rate = SR / 512");
+        CK(std::fabs(dt - 512.f / SR) < 1e-9f, "frame dt");
+        float worst = 0.f; bool mono = true; int nInsp = 0;
+        for (size_t k = 1; k < fr.size(); k++) {
+            float pred = fr[k - 1][0] + 0.5f * (fr[k - 1][1] + fr[k][1]) * dt; pred -= std::floor(pred);
+            float d = std::fabs(pred - fr[k][0]); d = std::min(d, 1.f - d); if (fr[k][3] == 0.f && fr[k - 1][3] == 0.f) worst = std::max(worst, d);
+            if (fr[k][3] == 0.f) { nInsp++; if (fr[k][1] < fr[k - 1][1] - 1e-3f) mono = false; }
+        }
+        printf("phase consistency (worst, cycles): %.4f over %d inspiral frames\n", worst, nInsp);
+        CK(nInsp > 20, "inspiral frames present"); CK(worst < 0.02f, "telemetry phase consistent with integral of f dt (trapezoid)"); CK(mono, "telemetry f monotone in inspiral");
+        CK(g.getExt(GSX_T_AMP) >= 0.f && fr.back()[2] > 0.f, "amplitude telemetry written"); CK(g.getExt(GSX_T_MTOT) > 0.f && g.getExt(GSX_T_ETA) > 0.f && g.getExt(GSX_T_ETA) <= 0.25f, "mass telemetry");
+    }
     printf(fails ? "FAILED %d\n" : "ALL OK\n", fails); return fails ? 1 : 0;
 }

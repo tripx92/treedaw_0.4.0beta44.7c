@@ -20,6 +20,7 @@
 // МУЗЫКАЛЬНЫЕ РАСШИРЕНИЯ (вне ОТО, включаются ручками): Ringdown (растяжение tau в K раз - чёрные дыры так не звенят), QNM Bell (FM),
 //     QNM Filter (SVF), Merger Sub (низкочастотный импульс, по духу гравитационной памяти), Space/Drone, Horizon Drive.
 #pragma once
+#include <atomic>
 #include <cstring>
 #include "Instruments.h"
 #include "GravPresets.h"
@@ -30,7 +31,8 @@ namespace mdaw {
 //           3 Space/Drone, 4 Merger Sub, 5 Horizon Drive, 6 QNM Filter, 7 QNM Bell, 8 Attack, 9 Decay, 10 Sustain, 11 Release, 12 Output Gain,
 //           13 Bank, 14 Preset (хранятся; выбираются из UI), 15 Inspiral Time (0.15..8 с от f_low до ISCO)
 // ext (OP_INST_SET b = 16 + id): 0 Anchor (0 Ring / 1 Start), 1 Vel Amt, 2 Preset (запись: банк*128+номер загружает пресет; чтение: текущий код или -1); телеметрия (только чтение): 8..14
-enum GsExt { GSX_ANCHOR = 0, GSX_VELAMT, GSX_PRESET, GSX_N, GSX_T_STAGE = 8, GSX_T_PROG, GSX_T_FREQ, GSX_T_HP, GSX_T_HX, GSX_T_SEP, GSX_T_AMP, GSX_T_END };
+enum GsExt { GSX_ANCHOR = 0, GSX_VELAMT, GSX_PRESET, GSX_N, GSX_T_STAGE = 8, GSX_T_PROG, GSX_T_FREQ, GSX_T_HP, GSX_T_HX, GSX_T_SEP, GSX_T_AMP, GSX_T_END,
+    GSX_T_HEAD = 15, GSX_T_DT, GSX_T_FRING, GSX_T_MTOT, GSX_T_ETA, GSX_RING0 = 100, GSX_RING_N = 96, GSX_RING_F = 5 };
 enum GsStage { GS_INSPIRAL = 0, GS_MERGER = 1, GS_RINGDOWN = 2 };
 
 class GravSynth : public Instrument {
@@ -143,6 +145,10 @@ private:
     };
     static constexpr int NV = 6;
     V vs[NV]; uint32_t clock = 0; float ext[GSX_N]; float tele[GSX_T_END] = {};
+    // Lock-free телеметрия (SPSC): аудиопоток пишет кадр каждые RING_HOP отсчётов и затем увеличивает ringHead (release); UI читает getExt(GSX_T_HEAD) (acquire) и кадры.
+    // Кадр (GSX_RING_F значений): фаза GW (0..1 цикл), f_gw Гц, амплитуда A, стадия, r/m_tot. UI по f и фазе восстанавливает h+(t), hx(t) между кадрами.
+    static constexpr int RING_HOP = 512, RING_WRAP = GSX_RING_N * 10000;
+    std::atomic<float> ring[GSX_RING_N * GSX_RING_F]; std::atomic<uint32_t> ringHead{0}; int ringAcc = 0; float rFring = 1.f, rMtot = 0.f, rEta = 0.25f;
     Reverb rev; std::vector<float> chL, chR; int chW = 0; double lfo = 0.0; long tailLeft = 0;
 
     void start(V& x, int note, float vel) {
@@ -170,7 +176,15 @@ public:
         if (id == GSX_PRESET) { loadPreset((int)val); return; }
         if (id >= 0 && id < GSX_N) ext[id] = val;
     }
-    float getExt(int id) const override { if (id >= 0 && id < GSX_N) return ext[id]; return (id >= GSX_T_STAGE && id < GSX_T_END) ? tele[id] : 0.f; }
+    float getExt(int id) const override {
+        if (id >= 0 && id < GSX_N) return ext[id];
+        if (id >= GSX_T_STAGE && id < GSX_T_END) return tele[id];
+        if (id == GSX_T_HEAD) return (float)ringHead.load(std::memory_order_acquire);
+        if (id == GSX_T_DT) return (float)RING_HOP / (float)SR;
+        if (id == GSX_T_FRING) return rFring; if (id == GSX_T_MTOT) return rMtot; if (id == GSX_T_ETA) return rEta;
+        if (id >= GSX_RING0 && id < GSX_RING0 + GSX_RING_N * GSX_RING_F) return ring[id - GSX_RING0].load(std::memory_order_relaxed);
+        return 0.f;
+    }
     void noteOn(int note, float vel) override {
         int k = -1; for (int i = 0; i < NV; i++) if (!vs[i].on) { k = i; break; }
         if (k < 0) { uint32_t o = 0; for (int i = 0; i < NV; i++) { const uint32_t a = clock - vs[i].age; if (a >= o) { o = a; k = i; } } }
@@ -268,7 +282,17 @@ public:
         if (nv) {
             const float t = (float)nv->t; tele[GSX_T_STAGE] = t < nv->phy.T ? (float)GS_INSPIRAL : (nv->lastW < 0.999f ? (float)GS_MERGER : (float)GS_RINGDOWN);
             tele[GSX_T_PROG] = clampf(t / nv->phy.tMerge(), 0.f, 1.f); tele[GSX_T_FREQ] = nv->lastF / nv->phy.fRing; tele[GSX_T_HP] = nv->lastHp; tele[GSX_T_HX] = nv->lastHx;
-            tele[GSX_T_SEP] = std::pow(std::max(3.14159265f * nv->lastF * nv->phy.mTot, 1e-4f), -2.f / 3.f);   // кеплеровское расстояние r / m_tot = (pi f m_tot)^(-2/3) tele[GSX_T_AMP] = nv->lastA;
+            tele[GSX_T_SEP] = std::pow(std::max(3.14159265f * nv->lastF * nv->phy.mTot, 1e-4f), -2.f / 3.f);   // кеплеровское расстояние r / m_tot = (pi f m_tot)^(-2/3)
+            tele[GSX_T_AMP] = nv->lastA;
+            rFring = nv->phy.fRing; rMtot = nv->phy.mTot; rEta = nv->phy.eta;
+            ringAcc += n;
+            if (ringAcc >= RING_HOP) {
+                ringAcc -= RING_HOP;
+                const uint32_t h = ringHead.load(std::memory_order_relaxed); std::atomic<float>* f = &ring[(h % GSX_RING_N) * GSX_RING_F];
+                f[0].store((float)nv->ph[0], std::memory_order_relaxed); f[1].store(nv->lastF, std::memory_order_relaxed); f[2].store(nv->lastA, std::memory_order_relaxed);
+                f[3].store(tele[GSX_T_STAGE], std::memory_order_relaxed); f[4].store(tele[GSX_T_SEP], std::memory_order_relaxed);
+                ringHead.store(h + 1 >= (uint32_t)RING_WRAP ? 0u : h + 1, std::memory_order_release);   // RING_WRAP кратно GSX_RING_N: слот = индекс % GSX_RING_N
+            }
         }
         if (any) tailLeft = (long)(space * 4.f * SR); else tailLeft -= n;
         if (!any && tailLeft <= 0) { rv.reset(); std::fill(chL.begin(), chL.end(), 0.f); std::fill(chR.begin(), chR.end(), 0.f); }

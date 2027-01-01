@@ -281,6 +281,7 @@ fun UiState.sessionToJson(): String {
             .put("vl", h.vl).put("borrow", h.borrow).put("beats", h.beats).put("prog", JSONArray().apply { h.prog.forEach { put(it) } })) }
         if (t.isInst && t.instType == 10) { val da = FloatArray(Wt.N); if (Native.instExt(t.id, da)) { val ja = JSONArray(); for (q in 0 until Ds.PADS * Ds.PN) ja.put(da[q].toDouble()); o.put("dsExt", ja) } }
         if (t.isInst && t.instType == 8) { val pa = JSONArray(); for (q in 0 until PS_N) pa.put(t.wtX[q].toDouble()); o.put("psExt", pa) }
+        if (t.isInst && t.instType == 13) { val ga = FloatArray(Wt.N); if (Native.instExt(t.id, ga)) o.put("gsExt", JSONArray().put(ga[0].toDouble()).put(ga[1].toDouble())) }   // GravSynth: якорь и Vel Amt (пресет-код не сохраняется: он перезаписал бы параметры)
         if (t.isInst && t.instType == 11) { val va = FloatArray(Wt.N); if (Native.instExt(t.id, va)) { val ja = JSONArray(); for (q in 0 until 96) ja.put(va[q].toDouble()); o.put("vxExt", ja) } }
         if (t.isInst && t.instType == 12) { val sa = FloatArray(Wt.N); if (Native.instExt(t.id, sa)) { val ja = JSONArray(); for (q in 0 until 200) ja.put(sa[q].toDouble()); o.put("slcExt", ja) }; o.put("slcSmp", JSONArray().apply { for (q in 0 until 4) if (t.wtSmp[q].isNotEmpty()) put(JSONObject().put("slot", q).put("src", t.wtSmp[q])) }) }
         t.samplerFrom?.let { sf -> o.put("sampler", JSONArray().apply { sf.forEach { put(it) } }) }
@@ -447,6 +448,7 @@ fun UiState.loadSessionJson(text: String) {
                 delay(60); hxPushAll(t) }
             o.optJSONArray("dsExt")?.takeIf { type == 1 && t.instType == 10 }?.let { da -> delay(60); for (q in 0 until minOf(Ds.PADS * Ds.PN, da.length())) setExt(t, q, da.optDouble(q).toFloat()) }
             o.optJSONArray("psExt")?.takeIf { type == 1 && t.instType == 8 }?.let { pa -> delay(60); for (q in 0 until minOf(PS_N, pa.length())) setExt(t, q, pa.optDouble(q).toFloat()) }
+            o.optJSONArray("gsExt")?.takeIf { type == 1 && t.instType == 13 }?.let { ga -> delay(60); for (q in 0 until minOf(2, ga.length())) setExt(t, q, ga.optDouble(q).toFloat()) }
             o.optJSONArray("vxExt")?.takeIf { type == 1 && t.instType == 11 }?.let { va -> delay(60); for (q in 0 until minOf(96, va.length())) setExt(t, q, va.optDouble(q).toFloat()) }
             if (type == 1 && t.instType == 12) { o.optJSONArray("slcSmp")?.let { sm -> for (j in 0 until sm.length()) { val so = sm.optJSONObject(j) ?: continue; val sl = so.optInt("slot", 0).coerceIn(0, 3); val src = so.optString("src"); if (src.isNotEmpty()) { t.wtSmp[sl] = src; setExt(t, 0, sl.toFloat()); loadInstSample(t.id, android.net.Uri.parse(src), 60); delay(120) } } }; o.optJSONArray("slcExt")?.let { sa -> delay(80); for (q in 0 until minOf(200, sa.length())) setExt(t, q, sa.optDouble(q).toFloat()); refreshExt(t) } }
             o.optString("sampleSrc").takeIf { it.isNotEmpty() }?.let { loadInstSample(t.id, android.net.Uri.parse(it), o.optInt("sampleRoot", 60)) }
